@@ -1,13 +1,21 @@
 {
   "manifest_version": 3,
   "name": "Universal Video Controller",
-  "version": "2.6",
+  "version": "2.7",
   "description": "Draggable video controller with an advanced settings panel, audio/video adjustments, and ad features.",
   "permissions": ["storage"],
   "icons": {
-    "16": "icons/icon16.png", 
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Universal Video Controller",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
   },
   "content_scripts": [
     {

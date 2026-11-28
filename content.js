@@ -9,411 +9,650 @@
       window.location.pathname.includes("/embed/");
 
     if (!isYouTubeEmbed) {
-      // If it's a random ad or Instagram embed iframe, bail out quietly
+      // Random ad / Instagram embed iframes: bail out quietly
       return;
     }
   }
 
+  // Never inject twice into the same page
+  if (window.__vcxControllerLoaded) return;
+  window.__vcxControllerLoaded = true;
+
   // ==========================================
-  // 1. INJECT GLASSMORPHIC MINT CSS (PIXEL PERFECT & TIGHT)
+  // 1. STYLES (live inside a Shadow DOM, so the host page's CSS can never
+  //    touch them and ours can never leak out — no more icon-size conflicts)
   // ==========================================
-  const style = document.createElement("style");
-  style.textContent = `
-  /* Main Container - Glassmorphic Aesthetic */
-  .uvc-container {
-    position: fixed;
-    top: 12px;
-    left: 12px;
-    background-color: rgba(18, 18, 18, 0.85);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    color: #ffffff;
-    padding: 2px 4px;
-    border-radius: 0 10px 10px 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    font-size: 11px;
-    font-weight: 600;
-    z-index: 2147483647;
-    cursor: grab;
-    display: none;
-    align-items: center;
-    gap: 3px;
-    border: 1px solid rgba(9, 243, 107, 0.2);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-    transition: border-color 0.2s, box-shadow 0.2s, border-radius 0.2s;
-    transform-origin: top left;
-    height: 24px;
-    box-sizing: border-box;
+  const CSS = `
+  :host { all: initial; }
 
-    /* Stop text selection inside container */
-    user-select: none !important;
-    -webkit-user-select: none !important;
-    -moz-user-select: none !important;
-    -ms-user-select: none !important;
-  }
+  *, *::before, *::after { box-sizing: border-box; }
 
-  /* Ensure children also ignore selection events */
-  .uvc-container * {
-    user-select: none !important;
-    -webkit-user-select: none !important;
-    -moz-user-select: none !important;
-    -ms-user-select: none !important;
+  .vcx-scope {
+    /* ---- Design tokens ---- */
+    --vcx-surface: rgba(24, 25, 29, 0.88);
+    --vcx-surface-solid: #18191d;
+    --vcx-raised: rgba(255, 255, 255, 0.05);
+    --vcx-raised-hover: rgba(255, 255, 255, 0.10);
+    --vcx-border: rgba(255, 255, 255, 0.08);
+    --vcx-text: #e9e9ec;
+    --vcx-muted: #9a9ca4;
+    --vcx-faint: #666870;
+    --vcx-accent: #a9b6c6;
+    --vcx-accent-soft: rgba(169, 182, 198, 0.13);
+    --vcx-accent-soft-hover: rgba(169, 182, 198, 0.22);
+    --vcx-accent-ink: #15171b;
+    --vcx-danger: #d98a8a;
+    --vcx-danger-soft: rgba(217, 138, 138, 0.10);
+    --vcx-ease: cubic-bezier(0.4, 0, 0.2, 1);
+
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: normal;
+    text-transform: none;
+    text-align: left;
+    direction: ltr;
+    color: var(--vcx-text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
-  .uvc-container:hover {
-    border-color: rgba(255, 255, 255, 0.2);
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
-  }
-
-  .uvc-container:active {
-    cursor: grabbing;
-  }
-
-  /* Lock cursor state when settings panel is open */
-  .uvc-container.settings-active {
-    cursor: default !important;
-  }
-
-  /* Collapsed Circular State */
-  .uvc-container.collapsed {
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border-radius: 50%;
-    justify-content: center;
-    gap: 0;
-    background-color: #324f454a;
-    border: 1.5px solid #21782d8a;
-  }
-  .uvc-container.collapsed .uvc-btn:not(.uvc-collapse-btn),
-  .uvc-container.collapsed .uvc-text {
-    display: none !important;
-  }
-  .uvc-collapse-btn {
-    width: 20px;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  /* ---- Hard resets so nothing is inherited from the page ---- */
+  .vcx-scope button {
+    appearance: none;
+    -webkit-appearance: none;
+    background: none;
+    border: 0;
     margin: 0;
     padding: 0;
-  }
-
-  /* Interactive Buttons */
-  .uvc-btn {
-    background: transparent;
-    border: none;
+    font: inherit;
+    color: inherit;
+    line-height: 1;
     cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border-radius: 50%;
-    transition: background-color 0.15s, color 0.15s, transform 0.1s;
-    color: rgba(255, 255, 255, 0.75);
-    box-sizing: border-box;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
   }
-  .uvc-btn svg {
-    stroke: currentColor;
+  .vcx-scope button:focus-visible,
+  .vcx-scope input:focus-visible + .vcx-switch__track {
+    outline: 2px solid var(--vcx-accent);
+    outline-offset: 1px;
+  }
+
+  /* ---- Icons: fixed pixel size, can never be resized by page CSS ---- */
+  .vcx-icon {
     display: block;
-  }
-  .uvc-btn:hover {
-    color: #ffffff;
-    background-color: rgba(255, 255, 255, 0.1);
-    transform: scale(1.05);
-  }
-  .uvc-btn:active {
-    transform: scale(0.95);
-  }
-
-  /* Speed Selector Button */
-  .uvc-speed-btn {
-    font-size: 10px;
-    font-weight: 700;
-    width: auto;
-    min-width: 26px;
-    padding: 0 2px;
-    border-radius: 4px;
-    letter-spacing: -0.1px;
-  }
-
-  /* Time Display */
-  .uvc-text {
-    min-width: 66px;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.1px;
-    color: rgba(255, 255, 255, 0.9);
-    
-    height: 20px;           
-    line-height: 20px;
-    padding-top: 2px;     
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  /* ==========================================
-   * REDESIGNED PERFECTLY ALIGNED SETTINGS PANEL
-   * ========================================== */
-  .uvc-settings-panel {
-    display: none;
-    flex-direction: column;
-    position: fixed;
-    width: 240px;
-    background-color: rgba(18, 18, 18, 0.94);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 10px;
-    padding: 10px;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
-    z-index: 2147483647;
-    max-height: 400px;
-    overflow-y: auto;
-    gap: 7px;
-    font-weight: normal;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    box-sizing: border-box;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-
-  .uvc-settings-panel.show {
-    display: flex;
-  }
-
-  /* Hide the scrollbar while keeping the panel scrollable */
-  .uvc-settings-panel::-webkit-scrollbar {
-    display: none;
-  }
-
-  /* Bottom fade + chevron shown while more settings are below */
-  .uvc-scroll-hint {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    display: none;
-    flex-shrink: 0;
-    align-items: flex-end;
-    justify-content: center;
-    height: 28px;
-    margin: 0 -10px -10px;
-    padding-bottom: 2px;
-    background: linear-gradient(
-      to bottom,
-      rgba(18, 18, 18, 0) 0%,
-      rgba(18, 18, 18, 0.85) 55%,
-      rgba(18, 18, 18, 0.96) 100%
-    );
-    color: rgba(255, 255, 255, 0.55);
+    flex: none;
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    max-width: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     pointer-events: none;
   }
+  .vcx-bar .vcx-icon { width: 14px; height: 14px; min-width: 14px; max-width: 14px; }
+  .vcx-icon--sm { width: 14px; height: 14px; min-width: 14px; max-width: 14px; }
+  .vcx-icon--xs { width: 12px; height: 12px; min-width: 12px; max-width: 12px; }
 
-  .uvc-settings-panel.has-more .uvc-scroll-hint {
-    display: flex;
-  }
-
-  .uvc-scroll-hint svg {
-    animation: uvc-scroll-hint 1.5s ease-in-out infinite;
-  }
-
-  @keyframes uvc-scroll-hint {
-    0%,
-    100% {
-      transform: translateY(0);
-      opacity: 0.55;
-    }
-    50% {
-      transform: translateY(3px);
-      opacity: 1;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .uvc-scroll-hint svg {
-      animation: none;
-    }
-  }
-
-  .uvc-section-title {
-    font-size: 9px;
-    letter-spacing: 0.8px;
-    color: #34d399; /* Mint Green Accent */
-    margin: 4px 0 2px 0;
-    font-weight: 700;
-    opacity: 0.85;
-    text-transform: uppercase;
-    border-bottom: 1px solid rgba(52, 211, 153, 0.15);
-    padding-bottom: 2px;
-  }
-
-  .uvc-control-row {
-    display: flex;
-    justify-content: space-between;
+  /* ==========================================
+   * FLOATING BAR
+   * ========================================== */
+  .vcx-bar {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 1;
+    display: none;
     align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.85);
-    padding: 1px 0;
-    min-height: 20px;
-  }
-
-  .uvc-control-row label {
-    cursor: pointer;
-    line-height: 1.2;
-  }
-
-  /* Multi-Choice Clickable Segment Selectors */
-  .uvc-control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 1px 0;
-  }
-  .uvc-control-label {
-    font-size: 10px;
-    color: rgba(255, 255, 255, 0.45);
-    font-weight: 500;
-  }
-  .uvc-segment-container {
-    display: flex;
-    gap: 2px;
-    width: 100%;
-    background: rgba(255, 255, 255, 0.02);
+    gap: 1px;
+    height: 30px;
     padding: 2px;
-    border-radius: 5px;
-    border: 1px solid rgba(255, 255, 255, 0.04);
-    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--vcx-surface);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+    border: 1px solid var(--vcx-border);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(0, 0, 0, 0.25);
+    cursor: grab;
+    transition: box-shadow 0.2s var(--vcx-ease), border-color 0.2s var(--vcx-ease);
   }
-  .uvc-segment-btn {
-    flex: 1;
-    background: transparent;
-    border: none;
-    border-radius: 3px;
-    color: rgba(255, 255, 255, 0.55);
-    padding: 3px 0;
-    font-size: 9px;
-    font-weight: 600;
-    text-align: center;
-    cursor: pointer;
-    transition: all 0.12s ease;
+  .vcx-bar:hover {
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.25);
   }
-  .uvc-segment-btn:hover {
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.04);
-  }
-  .uvc-segment-btn.active {
-    background: rgba(52, 211, 153, 0.14);
-    color: #34d399;
-    font-weight: 700;
-  }
+  .vcx-bar:active { cursor: grabbing; }
+  .vcx-bar.is-panel-open { cursor: default; }
 
-  /* Modern Pill Toggle Switch */
-  .uvc-switch {
-    position: relative;
-    display: inline-block;
-    width: 28px;
-    height: 15px;
-    flex-shrink: 0;
-  }
-  .uvc-switch input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-  }
-  .uvc-slider-switch {
-    position: absolute;
-    cursor: pointer;
-    top: 0; left: 0; right: 0; bottom: 0;
-    background-color: rgba(255, 255, 255, 0.08);
-    transition: .15s cubic-bezier(0.4, 0, 0.2, 1);
-    border-radius: 10px;
-  }
-  .uvc-slider-switch:before {
-    position: absolute;
-    content: "";
-    height: 9px;
-    width: 9px;
-    left: 3px;
-    bottom: 3px;
-    background-color: rgba(255, 255, 255, 0.85);
-    transition: .15s cubic-bezier(0.4, 0, 0.2, 1);
-    border-radius: 50%;
-  }
-  input:checked + .uvc-slider-switch {
-    background-color: #34d399;
-  }
-  input:checked + .uvc-slider-switch:before {
-    transform: translateX(13px);
-    background-color: #ffffff;
-  }
-
-  /* Minimalist Action Buttons */
-  .uvc-btn-pip {
-    background: rgba(255, 255, 255, 0.04);
-    color: rgba(255, 255, 255, 0.8) !important;
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 5px;
-    padding: 3px 6px;
-    font-size: 10px;
-    font-weight: 600;
-    cursor: pointer;
+  .vcx-btn {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    transition: all 0.15s ease;
-    height: 18px;
-    box-sizing: border-box;
+    justify-content: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    color: var(--vcx-muted);
+    transition: background-color 0.15s var(--vcx-ease), color 0.15s var(--vcx-ease);
   }
-  .uvc-btn-pip:hover {
-    background: rgba(52, 211, 153, 0.12);
-    border-color: rgba(52, 211, 153, 0.2);
-    color: #34d399 !important;
+  .vcx-btn:hover { background: var(--vcx-raised-hover); color: var(--vcx-text); }
+  .vcx-btn:active { background: rgba(255, 255, 255, 0.16); }
+  .vcx-btn.is-active { background: var(--vcx-accent-soft); color: var(--vcx-accent); }
+
+  .vcx-speed {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    height: 22px;
+    width: 40px;
+    padding: 0;
+    border-radius: 999px;
+    background: var(--vcx-accent-soft);
+    color: var(--vcx-accent);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 0.15s var(--vcx-ease);
   }
-  .uvc-btn-pip:active {
-    transform: scale(0.97);
+  .vcx-speed:hover { background: var(--vcx-accent-soft-hover); }
+  .vcx-speed:active { background: rgba(169, 182, 198, 0.3); }
+
+  .vcx-time {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    column-gap: 4px;
+    height: 22px;
+    min-width: 70px;
+    padding: 0 6px;
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 22px;
+    font-variant-numeric: tabular-nums;
   }
-  .uvc-warning-text {
-    font-size: 8px;
-    color: rgba(255, 255, 255, 0.3);
-    line-height: 1.2;
-    margin-top: 1px;
-    padding: 0 1px;
+  .vcx-time__cur { text-align: right; color: var(--vcx-text); }
+  .vcx-time__sep { text-align: center; color: var(--vcx-faint); }
+  .vcx-time__total { text-align: left; color: var(--vcx-muted); }
+  .vcx-time__idle { display: none; color: var(--vcx-muted); }
+  .vcx-time.is-idle .vcx-time__cur,
+  .vcx-time.is-idle .vcx-time__sep,
+  .vcx-time.is-idle .vcx-time__total { display: none; }
+  .vcx-time.is-idle { display: flex; justify-content: center; }
+  .vcx-time.is-idle .vcx-time__idle { display: inline; }
+
+  .vcx-divider {
+    flex: none;
+    width: 1px;
+    height: 12px;
+    margin: 0 2px;
+    background: var(--vcx-border);
   }
 
-  /* Reset Defaults Button */
-  .uvc-btn-reset {
-    background: transparent;
-    color: rgba(255, 255, 255, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.05);
-    border-radius: 5px;
-    padding: 5px 10px;
-    font-size: 10px;
+  /* Collapsed: a single round handle */
+  .vcx-bar.is-collapsed {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .vcx-bar.is-collapsed > *:not(.vcx-btn--collapse) { display: none !important; }
+  .vcx-bar.is-collapsed .vcx-btn--collapse { width: 28px; height: 28px; color: var(--vcx-accent); }
+
+  /* ==========================================
+   * SETTINGS PANEL
+   * ========================================== */
+  .vcx-panel {
+    position: fixed;
+    z-index: 2;
+    display: none;
+    flex-direction: column;
+    width: 244px;
+    max-height: 420px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: rgba(24, 25, 29, 0.96);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--vcx-border);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(0, 0, 0, 0.3);
+    cursor: default;
+  }
+  .vcx-panel.is-open { display: flex; animation: vcx-pop 0.16s var(--vcx-ease); }
+
+  @keyframes vcx-pop {
+    from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  .vcx-panel__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    padding: 6px 6px 6px 12px;
+    border-bottom: 1px solid var(--vcx-border);
+  }
+  .vcx-panel__title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
     font-weight: 600;
+  }
+  .vcx-panel__title .vcx-icon { color: var(--vcx-muted); }
+  .vcx-panel__close { width: 22px; height: 22px; }
+
+  .vcx-panel__body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 10px 12px 12px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .vcx-panel__body::-webkit-scrollbar { display: none; }
+
+  .vcx-scroll-hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    height: 30px;
+    padding-bottom: 3px;
+    color: var(--vcx-muted);
+    background: linear-gradient(to bottom, rgba(24, 25, 29, 0) 0%, rgba(24, 25, 29, 0.92) 70%, rgba(24, 25, 29, 0.98) 100%);
+    pointer-events: none;
+  }
+  .vcx-panel.has-more .vcx-scroll-hint { display: flex; }
+  .vcx-scroll-hint .vcx-icon { animation: vcx-bob 1.5s ease-in-out infinite; }
+  @keyframes vcx-bob {
+    0%, 100% { transform: translateY(0); opacity: 0.55; }
+    50%      { transform: translateY(3px); opacity: 1; }
+  }
+
+  .vcx-section { display: flex; flex-direction: column; gap: 7px; }
+  .vcx-section__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--vcx-faint);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .vcx-section__title::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--vcx-border);
+  }
+
+  .vcx-field { display: flex; flex-direction: column; gap: 4px; }
+  .vcx-field__label { color: var(--vcx-muted); font-size: 10.5px; font-weight: 500; }
+  .vcx-field__note { color: var(--vcx-faint); font-size: 9.5px; line-height: 1.3; }
+
+  .vcx-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 22px;
+    font-size: 11.5px;
+    color: var(--vcx-text);
     cursor: pointer;
-    width: 100%;
+  }
+  .vcx-row--static { cursor: default; }
+
+  /* Segmented control */
+  .vcx-seg {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.045);
+  }
+  .vcx-seg__btn {
+    height: 20px;
+    border-radius: 6px;
+    color: var(--vcx-muted);
+    font-size: 10px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     text-align: center;
-    transition: all 0.15s ease;
-    margin-top: 3px;
-    box-sizing: border-box;
+    transition: background-color 0.12s var(--vcx-ease), color 0.12s var(--vcx-ease);
   }
-  .uvc-btn-reset:hover {
-    background: rgba(239, 68, 68, 0.08);
-    border-color: rgba(239, 68, 68, 0.18);
-    color: #ef4444;
+  .vcx-seg__btn:hover { color: var(--vcx-text); background: rgba(255, 255, 255, 0.06); }
+  .vcx-seg__btn.is-active {
+    background: var(--vcx-accent);
+    color: var(--vcx-accent-ink);
+    font-weight: 600;
   }
-  .uvc-btn-reset:active {
-    transform: scale(0.98);
+
+  /* Toggle switch */
+  .vcx-switch { position: relative; flex: none; width: 28px; height: 16px; }
+  .vcx-switch__input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .vcx-switch__track {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.12);
+    transition: background-color 0.18s var(--vcx-ease);
+    pointer-events: none;
+  }
+  .vcx-switch__track::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    transition: transform 0.18s var(--vcx-ease);
+  }
+  .vcx-switch__input:checked + .vcx-switch__track { background: var(--vcx-accent); }
+  .vcx-switch__input:checked + .vcx-switch__track::before { transform: translateX(12px); }
+
+  /* Chip + reset buttons */
+  .vcx-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--vcx-raised);
+    border: 1px solid var(--vcx-border);
+    color: var(--vcx-text);
+    font-size: 11px;
+    font-weight: 600;
+    transition: background-color 0.15s var(--vcx-ease), color 0.15s var(--vcx-ease), border-color 0.15s var(--vcx-ease);
+  }
+  .vcx-chip:hover { background: var(--vcx-accent-soft); border-color: rgba(255, 255, 255, 0.16); color: var(--vcx-text); }
+  .vcx-chip:active { background: rgba(255, 255, 255, 0.14); }
+
+  .vcx-reset {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    height: 26px;
+    border-radius: 8px;
+    border: 1px solid var(--vcx-border);
+    color: var(--vcx-muted);
+    font-size: 11px;
+    font-weight: 500;
+    transition: background-color 0.15s var(--vcx-ease), color 0.15s var(--vcx-ease), border-color 0.15s var(--vcx-ease);
+  }
+  .vcx-reset:hover {
+    background: var(--vcx-danger-soft);
+    border-color: rgba(217, 138, 138, 0.28);
+    color: var(--vcx-danger);
+  }
+  .vcx-reset:active { background: rgba(217, 138, 138, 0.18); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .vcx-panel.is-open,
+    .vcx-scroll-hint .vcx-icon { animation: none; }
+    .vcx-bar, .vcx-btn, .vcx-speed, .vcx-switch__track, .vcx-switch__track::before { transition: none; }
   }
   `;
-  document.head.appendChild(style);
 
   // ==========================================
-  // 2. MASTER CONFIGURATION DEFAULT BOUNDS
+  // 2. ICONS (Lucide-style, 24x24 grid, consistent 2px stroke)
+  // ==========================================
+  const svg = (inner, cls = "") =>
+    `<svg class="vcx-icon ${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${inner}</svg>`;
+
+  const ICON = {
+    back: svg('<path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/>'),
+    forward: svg('<path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/>'),
+    settings: svg(
+      '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+    ),
+    collapse: svg(
+      '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/>',
+    ),
+    expand: svg(
+      '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>',
+    ),
+    close: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', "vcx-icon--sm"),
+    pip: svg(
+      '<path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/>',
+      "vcx-icon--sm",
+    ),
+    reset: svg(
+      '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+      "vcx-icon--sm",
+    ),
+    chevronDown: svg('<path d="m6 9 6 6 6-6"/>', "vcx-icon--sm"),
+    play: svg('<polygon points="6 3 20 12 6 21 6 3"/>', "vcx-icon--xs"),
+    zap: svg(
+      '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+      "vcx-icon--xs",
+    ),
+    fx: svg(
+      '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+      "vcx-icon--xs",
+    ),
+    logo: svg(
+      '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/>',
+      "vcx-icon--sm",
+    ),
+  };
+
+  // ==========================================
+  // 3. BUILD THE UI (Shadow DOM)
+  // ==========================================
+  const seg = (id, label, options, note = "") => `
+    <div class="vcx-field">
+      <div class="vcx-field__label">${label}</div>
+      <div class="vcx-seg" id="${id}" role="group" aria-label="${label}">
+        ${options
+          .map(
+            ([v, t]) =>
+              `<button type="button" class="vcx-seg__btn" data-val="${v}">${t}</button>`,
+          )
+          .join("")}
+      </div>
+      ${note ? `<div class="vcx-field__note">${note}</div>` : ""}
+    </div>`;
+
+  const toggle = (id, label) => `
+    <label class="vcx-row">
+      <span>${label}</span>
+      <span class="vcx-switch">
+        <input type="checkbox" class="vcx-switch__input" id="${id}">
+        <span class="vcx-switch__track"></span>
+      </span>
+    </label>`;
+
+  const section = (title, icon, content) => `
+    <div class="vcx-section">
+      <div class="vcx-section__title"><span>${title}</span></div>
+      ${content}
+    </div>`;
+
+  const TEMPLATE = `
+  <div class="vcx-scope">
+    <div class="vcx-bar" id="vcx-bar">
+      <button type="button" class="vcx-btn" id="vcx-btn-back" title="Jump backwards" aria-label="Jump backwards">${ICON.back}</button>
+      <div class="vcx-time" id="vcx-time">
+        <span class="vcx-time__cur" id="vcx-time-cur">0:00</span>
+        <span class="vcx-time__sep">/</span>
+        <span class="vcx-time__total" id="vcx-time-total">0:00</span>
+        <span class="vcx-time__idle">No active video</span>
+      </div>
+      <button type="button" class="vcx-btn" id="vcx-btn-forward" title="Jump forwards" aria-label="Jump forwards">${ICON.forward}</button>
+      <button type="button" class="vcx-speed" id="vcx-btn-speed" title="Cycle playback speed">1x</button>
+      <span class="vcx-divider"></span>
+      <button type="button" class="vcx-btn" id="vcx-btn-settings" title="Controller preferences" aria-label="Controller preferences">${ICON.settings}</button>
+      <button type="button" class="vcx-btn vcx-btn--collapse" id="vcx-btn-collapse" title="Collapse controller" aria-label="Collapse controller">${ICON.collapse}</button>
+    </div>
+
+    <div class="vcx-panel" id="vcx-panel" role="dialog" aria-label="Video controller settings">
+      <div class="vcx-panel__header">
+        <div class="vcx-panel__title">${ICON.logo}<span>Settings</span></div>
+        <button type="button" class="vcx-btn vcx-panel__close" id="vcx-btn-close" title="Close" aria-label="Close settings">${ICON.close}</button>
+      </div>
+
+      <div class="vcx-panel__body" id="vcx-panel-body">
+        ${section(
+          "Playback",
+          ICON.play,
+          `
+          ${seg("vcx-seg-speed", "Speed", [
+            ["0.5", "0.5x"],
+            ["1", "1x"],
+            ["1.25", "1.25x"],
+            ["1.5", "1.5x"],
+            ["2", "2x"],
+            ["3", "3x"],
+            ["4", "4x"],
+          ])}
+          ${toggle("vcx-toggle-speedlock", "Keep speed across videos")}
+          ${toggle("vcx-toggle-repeat", "Repeat video (loop)")}
+          ${seg("vcx-seg-skip", "Skip interval", [
+            ["2", "2s"],
+            ["5", "5s"],
+            ["10", "10s"],
+            ["30", "30s"],
+            ["60", "60s"],
+          ])}
+          ${seg("vcx-seg-timeformat", "Time display", [
+            ["auto", "Auto"],
+            ["hms", "H:M:S"],
+            ["minutes", "Minutes"],
+          ])}
+          <div class="vcx-row vcx-row--static">
+            <span>Picture-in-picture</span>
+            <button type="button" class="vcx-chip" id="vcx-btn-pip">${ICON.pip}<span>Open</span></button>
+          </div>`,
+        )}
+
+        ${section(
+          "Automation",
+          ICON.zap,
+          `
+          ${toggle("vcx-toggle-adskip", "Auto-skip ads")}
+          ${toggle("vcx-toggle-autoscroll", "Auto-scroll video feeds")}`,
+        )}
+
+        ${section(
+          "Audio & video",
+          ICON.fx,
+          `
+          ${seg(
+            "vcx-seg-boost",
+            "Audio booster",
+            [
+              ["1", "100%"],
+              ["1.5", "150%"],
+              ["2", "200%"],
+              ["3", "300%"],
+              ["4", "400%"],
+            ],
+            "May be silent on some cross-origin media.",
+          )}
+          ${seg("vcx-seg-bright", "Brightness", [
+            ["50", "50%"],
+            ["100", "100%"],
+            ["150", "150%"],
+            ["200", "200%"],
+          ])}
+          ${seg("vcx-seg-contrast", "Contrast", [
+            ["50", "50%"],
+            ["100", "100%"],
+            ["150", "150%"],
+            ["200", "200%"],
+          ])}
+          ${seg("vcx-seg-grayscale", "Grayscale", [
+            ["0", "0%"],
+            ["25", "25%"],
+            ["50", "50%"],
+            ["100", "100%"],
+          ])}
+          ${toggle("vcx-toggle-invert", "Invert colors")}
+          ${toggle("vcx-toggle-visible", "Always show controller")}`,
+        )}
+
+        <button type="button" class="vcx-reset" id="vcx-btn-reset">${ICON.reset}<span>Reset to defaults</span></button>
+      </div>
+
+      <div class="vcx-scroll-hint" aria-hidden="true">${ICON.chevronDown}</div>
+    </div>
+  </div>`;
+
+  // Host element: unusual tag name + inline !important reset so the page's
+  // own stylesheets cannot restyle it. Everything inside is shadow-isolated.
+  const host = document.createElement("vcx-video-controller-7f3a9c");
+  host.style.cssText = [
+    "all: initial !important",
+    "position: fixed !important",
+    "top: 0 !important",
+    "left: 0 !important",
+    "width: 0 !important",
+    "height: 0 !important",
+    "z-index: 2147483647 !important",
+    "display: block !important",
+    "pointer-events: auto !important",
+  ].join(";");
+
+  const root = host.attachShadow({ mode: "closed" });
+  const styleEl = document.createElement("style");
+  styleEl.textContent = CSS;
+  root.appendChild(styleEl);
+
+  const wrapper = document.createElement("div");
+  wrapper.innerHTML = TEMPLATE;
+  root.appendChild(wrapper.firstElementChild);
+
+  // documentElement (not body) so transformed <body> pages can't break position:fixed
+  (document.documentElement || document.body).appendChild(host);
+
+  const $ = (id) => root.getElementById(id);
+
+  const bar = $("vcx-bar");
+  const panel = $("vcx-panel");
+  const panelBody = $("vcx-panel-body");
+  const backBtn = $("vcx-btn-back");
+  const forwardBtn = $("vcx-btn-forward");
+  const speedBtn = $("vcx-btn-speed");
+  const settingsBtn = $("vcx-btn-settings");
+  const collapseBtn = $("vcx-btn-collapse");
+  const closeBtn = $("vcx-btn-close");
+  const timeBox = $("vcx-time");
+  const timeCur = $("vcx-time-cur");
+  const timeTotal = $("vcx-time-total");
+
+  // ==========================================
+  // 4. MASTER CONFIGURATION DEFAULT BOUNDS
   // ==========================================
   const defaultSettings = {
     skipInterval: 5,
@@ -436,270 +675,127 @@
   const audioCtxs = new WeakMap();
 
   // ==========================================
-  // 3. CREATE THE DOM ELEMENTS
+  // 5. SMALL UI HELPERS
   // ==========================================
-  const timeBox = document.createElement("div");
-  timeBox.className = "uvc-container";
+  function setText(el, value) {
+    if (el.textContent !== value) el.textContent = value;
+  }
 
-  const backBtn = document.createElement("button");
-  backBtn.className = "uvc-btn";
-  backBtn.title = "Jump Backwards";
-  backBtn.innerHTML = `
- <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
- <polygon points="11 19 2 12 11 5 11 19"></polygon>
- <polygon points="22 19 13 12 22 5 22 19"></polygon>
- </svg>
- `;
+  function setTime(current, total) {
+    timeBox.classList.remove("is-idle");
+    setText(timeCur, current);
+    setText(timeTotal, total);
+  }
 
-  const timeText = document.createElement("span");
-  timeText.className = "uvc-text";
-  timeText.innerText = "0:00 - 0:00";
-
-  const forwardBtn = document.createElement("button");
-  forwardBtn.className = "uvc-btn";
-  forwardBtn.title = "Jump Forwards";
-  forwardBtn.innerHTML = `
- <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
- <polygon points="13 19 22 12 13 5 13 19"></polygon>
- <polygon points="2 19 11 12 2 5 2 19"></polygon>
- </svg>
- `;
-
-  const speedBtn = document.createElement("button");
-  speedBtn.className = "uvc-btn uvc-speed-btn";
-  speedBtn.title = "Cycle Velocities";
-  speedBtn.innerText = "1x";
-
-  const settingsBtn = document.createElement("button");
-  settingsBtn.className = "uvc-btn";
-  settingsBtn.title = "Controller Preferences";
-  settingsBtn.innerHTML = `
- <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
- <circle cx="12" cy="12" r="3"></circle>
- <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
- </svg>
- `;
-
-  const collapseBtn = document.createElement("button");
-  collapseBtn.className = "uvc-btn uvc-collapse-btn";
-
-  const iconCollapse = `
- <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m23 26l-7-7l-7 7M9 6l7 7l7-7"/></svg>
- `;
-
-  const iconExpand = `
- <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-miterlimit="16" stroke-width="2" d="M19 12V9c0-1.886 0-2.828-.586-3.414S16.886 5 15 5h-3m-7 7v3c0 1.886 0 2.828.586 3.414S7.114 19 9 19h3"/></svg>
- `;
-
-  const settingsPanel = document.createElement("div");
-  settingsPanel.className = "uvc-settings-panel";
-  settingsPanel.innerHTML = `
- <div class="uvc-section-title">playback & controls</div>
-
- <div class="uvc-control-group">
- <div class="uvc-control-label">Playback Speed</div>
- <div class="uvc-segment-container" id="uvc-seg-speed">
- <button class="uvc-segment-btn" data-val="0.5">0.5x</button>
- <button class="uvc-segment-btn" data-val="1">1x</button>
- <button class="uvc-segment-btn" data-val="1.25">1.25x</button>
- <button class="uvc-segment-btn" data-val="1.5">1.5x</button>
- <button class="uvc-segment-btn" data-val="2">2x</button>
- <button class="uvc-segment-btn" data-val="3">3x</button>
- <button class="uvc-segment-btn" data-val="4">4x</button>
- </div>
- </div>
-
- <div class="uvc-control-row">
- <label for="uvc-toggle-speedlock">Keep Speed Across Videos</label>
- <label class="uvc-switch">
- <input type="checkbox" id="uvc-toggle-speedlock">
- <span class="uvc-slider-switch"></span>
- </label>
- </div>
-
- <div class="uvc-control-row">
- <label for="uvc-toggle-repeat">Repeat Video (Loop)</label>
- <label class="uvc-switch">
- <input type="checkbox" id="uvc-toggle-repeat">
- <span class="uvc-slider-switch"></span>
- </label>
- </div>
-
- <div class="uvc-control-group">
- <div class="uvc-control-label">Scrub Interval</div>
- <div class="uvc-segment-container" id="uvc-seg-skip">
- <button class="uvc-segment-btn" data-val="2">2s</button>
- <button class="uvc-segment-btn" data-val="5">5s</button>
- <button class="uvc-segment-btn" data-val="10">10s</button>
- <button class="uvc-segment-btn" data-val="30">30s</button>
- <button class="uvc-segment-btn" data-val="60">60s</button>
- </div>
- </div>
-
- <div class="uvc-control-group">
- <div class="uvc-control-label">Time Display</div>
- <div class="uvc-segment-container" id="uvc-seg-timeformat">
- <button class="uvc-segment-btn" data-val="auto">Auto</button>
- <button class="uvc-segment-btn" data-val="hms">H:M:S</button>
- <button class="uvc-segment-btn" data-val="minutes">Minutes</button>
- </div>
- </div>
-
- <div class="uvc-control-row">
- <label>Screencast Window</label>
- <button class="uvc-btn-pip" id="uvc-btn-pip-trigger">
- <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:2px;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><path d="M13 13h7v7h-7z"></path></svg>
- PiP
- </button>
- </div>
-
- <div class="uvc-section-title">automation & scrolling</div>
-
- <div class="uvc-control-row">
- <label for="uvc-toggle-adskip">Auto-Skip Ads</label>
- <label class="uvc-switch">
- <input type="checkbox" id="uvc-toggle-adskip">
- <span class="uvc-slider-switch"></span>
- </label>
- </div>
-
- <div class="uvc-control-row">
- <label for="uvc-toggle-autoscroll">Auto-Scroll Video Feeds</label>
- <label class="uvc-switch">
- <input type="checkbox" id="uvc-toggle-autoscroll">
- <span class="uvc-slider-switch"></span>
- </label>
- </div>
-
- <div class="uvc-section-title">audio & video fx</div>
-
- <div class="uvc-control-group">
- <div class="uvc-control-label">Audio Booster</div>
- <div class="uvc-segment-container" id="uvc-seg-boost">
- <button class="uvc-segment-btn" data-val="1">100%</button>
- <button class="uvc-segment-btn" data-val="1.5">150%</button>
- <button class="uvc-segment-btn" data-val="2">200%</button>
- <button class="uvc-segment-btn" data-val="3">300%</button>
- <button class="uvc-segment-btn" data-val="4">400%</button>
- </div>
- <span class="uvc-warning-text">⚠️ Restrictive domains may silence cross-origin tracks.</span>
- </div>
-
- <div class="uvc-control-group">
- <div class="uvc-control-label">Brightness</div>
- <div class="uvc-segment-container" id="uvc-seg-bright">
- <button class="uvc-segment-btn" data-val="50">50%</button>
- <button class="uvc-segment-btn" data-val="100">100%</button>
- <button class="uvc-segment-btn" data-val="150">150%</button>
- <button class="uvc-segment-btn" data-val="200">200%</button>
- </div>
- </div>
-
- <div class="uvc-control-group">
- <div class="uvc-control-label">Contrast</div>
- <div class="uvc-segment-container" id="uvc-seg-contrast">
- <button class="uvc-segment-btn" data-val="50">50%</button>
- <button class="uvc-segment-btn" data-val="100">100%</button>
- <button class="uvc-segment-btn" data-val="150">150%</button>
- <button class="uvc-segment-btn" data-val="200">200%</button>
- </div>
- </div>
-
- <div class="uvc-control-group">
- <div class="uvc-control-label">Grayscale</div>
- <div class="uvc-segment-container" id="uvc-seg-grayscale">
- <button class="uvc-segment-btn" data-val="0">0%</button>
- <button class="uvc-segment-btn" data-val="25">25%</button>
- <button class="uvc-segment-btn" data-val="50">50%</button>
- <button class="uvc-segment-btn" data-val="100">100%</button>
- </div>
- </div>
-
- <div class="uvc-control-row">
- <label for="uvc-toggle-invert">Invert Image Colors</label>
- <label class="uvc-switch">
- <input type="checkbox" id="uvc-toggle-invert">
- <span class="uvc-slider-switch"></span>
- </label>
- </div>
-
- <div class="uvc-control-row">
- <label for="uvc-toggle-visible">Always Show Controller</label>
- <label class="uvc-switch">
- <input type="checkbox" id="uvc-toggle-visible">
- <span class="uvc-slider-switch"></span>
- </label>
- </div>
-
- <button class="uvc-btn-reset" id="uvc-btn-reset">Reset to Defaults</button>
-
- <div class="uvc-scroll-hint" aria-hidden="true">
- <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
- </div>
- `;
-
-  // Assemble floating elements
-  timeBox.appendChild(backBtn);
-  timeBox.appendChild(timeText);
-  timeBox.appendChild(forwardBtn);
-  timeBox.appendChild(speedBtn);
-  timeBox.appendChild(settingsBtn);
-  timeBox.appendChild(collapseBtn);
-  document.body.appendChild(timeBox);
-  document.body.appendChild(settingsPanel);
+  function setTimeIdle() {
+    timeBox.classList.add("is-idle");
+  }
 
   function updateScrollHint() {
     const remaining =
-      settingsPanel.scrollHeight -
-      settingsPanel.scrollTop -
-      settingsPanel.clientHeight;
-    settingsPanel.classList.toggle("has-more", remaining > 4);
+      panelBody.scrollHeight - panelBody.scrollTop - panelBody.clientHeight;
+    panel.classList.toggle("has-more", remaining > 4);
   }
 
-  settingsPanel.addEventListener("scroll", updateScrollHint, { passive: true });
-  window.addEventListener("resize", updateScrollHint);
+  panelBody.addEventListener("scroll", updateScrollHint, { passive: true });
+
+  function clampBarIntoView() {
+    const maxLeft = Math.max(0, window.innerWidth - bar.offsetWidth);
+    const maxTop = Math.max(0, window.innerHeight - bar.offsetHeight);
+    const left = parseFloat(bar.style.left);
+    const top = parseFloat(bar.style.top);
+    if (!isNaN(left))
+      bar.style.left = `${Math.min(Math.max(0, left), maxLeft)}px`;
+    if (!isNaN(top)) bar.style.top = `${Math.min(Math.max(0, top), maxTop)}px`;
+  }
+
+  function positionPanel() {
+    const margin = 10;
+    const gap = 8;
+    const barRect = bar.getBoundingClientRect();
+    const maxHeight = Math.min(420, window.innerHeight - margin * 2);
+    panel.style.maxHeight = `${maxHeight}px`;
+
+    const panelHeight = panel.offsetHeight;
+    const panelWidth = panel.offsetWidth || 244;
+    const spaceBelow = window.innerHeight - barRect.bottom - gap - margin;
+    const spaceAbove = barRect.top - gap - margin;
+
+    let top;
+    if (panelHeight <= spaceBelow || spaceBelow >= spaceAbove) {
+      top = barRect.bottom + gap;
+    } else {
+      top = barRect.top - gap - panelHeight;
+    }
+    top = Math.max(
+      margin,
+      Math.min(top, window.innerHeight - panelHeight - margin),
+    );
+
+    const left = Math.max(
+      margin,
+      Math.min(barRect.left, window.innerWidth - panelWidth - margin),
+    );
+
+    panel.style.top = `${top}px`;
+    panel.style.left = `${left}px`;
+    requestAnimationFrame(updateScrollHint);
+  }
+
+  function openPanel() {
+    panel.classList.add("is-open");
+    bar.classList.add("is-panel-open");
+    settingsBtn.classList.add("is-active");
+    positionPanel();
+  }
+
+  function closePanel() {
+    panel.classList.remove("is-open");
+    bar.classList.remove("is-panel-open");
+    settingsBtn.classList.remove("is-active");
+  }
+
+  window.addEventListener("resize", () => {
+    clampBarIntoView();
+    if (panel.classList.contains("is-open")) positionPanel();
+  });
 
   // ==========================================
-  // 4. PRESERVATION LOGIC (CHROME STORAGE)
+  // 6. PRESERVATION LOGIC (CHROME STORAGE)
   // ==========================================
   function saveSettings() {
     chrome.storage.local.set({ uvcSettings });
   }
 
   function selectSegmentActive(containerId, value) {
-    const container = document.getElementById(containerId);
+    const container = $(containerId);
     if (!container) return;
-    const buttons = container.querySelectorAll(".uvc-segment-btn");
-    // Numeric settings (speed, volume, ...) compare as numbers; string
-    // settings (like the time format) compare by exact text.
+    const buttons = container.querySelectorAll(".vcx-seg__btn");
+    // Numeric settings compare as numbers; string settings by exact text.
     const numeric = value !== "" && value !== null && !isNaN(value);
     buttons.forEach((btn) => {
       const attr = btn.getAttribute("data-val");
       const match = numeric
         ? parseFloat(attr) === parseFloat(value)
         : attr === String(value);
-      if (match) {
-        btn.classList.add("active");
-      } else {
-        btn.classList.remove("active");
-      }
+      btn.classList.toggle("is-active", match);
     });
   }
 
   function applyCollapseState() {
     if (uvcSettings.isCollapsed) {
-      timeBox.classList.add("collapsed");
-      collapseBtn.innerHTML = iconExpand;
-      collapseBtn.title = "Expand Controller";
-      if (settingsPanel.classList.contains("show")) {
-        settingsPanel.classList.remove("show");
-        timeBox.classList.remove("settings-active");
-      }
+      bar.classList.add("is-collapsed");
+      collapseBtn.innerHTML = ICON.expand;
+      collapseBtn.title = "Expand controller";
+      collapseBtn.setAttribute("aria-label", "Expand controller");
+      closePanel();
     } else {
-      timeBox.classList.remove("collapsed");
-      collapseBtn.innerHTML = iconCollapse;
-      collapseBtn.title = "Collapse Controller";
+      bar.classList.remove("is-collapsed");
+      collapseBtn.innerHTML = ICON.collapse;
+      collapseBtn.title = "Collapse controller";
+      collapseBtn.setAttribute("aria-label", "Collapse controller");
     }
+    requestAnimationFrame(clampBarIntoView);
   }
 
   function loadSettings() {
@@ -708,26 +804,21 @@
         uvcSettings = { ...uvcSettings, ...result.uvcSettings };
       }
 
-      selectSegmentActive("uvc-seg-speed", uvcSettings.lockedSpeed);
-      speedBtn.innerText = `${uvcSettings.lockedSpeed}x`;
+      selectSegmentActive("vcx-seg-speed", uvcSettings.lockedSpeed);
+      setText(speedBtn, `${uvcSettings.lockedSpeed}x`);
 
-      selectSegmentActive("uvc-seg-skip", uvcSettings.skipInterval);
-      selectSegmentActive("uvc-seg-timeformat", uvcSettings.timeFormat);
-      selectSegmentActive("uvc-seg-boost", uvcSettings.audioBoost);
-      selectSegmentActive("uvc-seg-bright", uvcSettings.videoBrightness);
-      selectSegmentActive("uvc-seg-contrast", uvcSettings.videoContrast);
-      selectSegmentActive("uvc-seg-grayscale", uvcSettings.videoGrayscale);
+      selectSegmentActive("vcx-seg-skip", uvcSettings.skipInterval);
+      selectSegmentActive("vcx-seg-timeformat", uvcSettings.timeFormat);
+      selectSegmentActive("vcx-seg-boost", uvcSettings.audioBoost);
+      selectSegmentActive("vcx-seg-bright", uvcSettings.videoBrightness);
+      selectSegmentActive("vcx-seg-contrast", uvcSettings.videoContrast);
+      selectSegmentActive("vcx-seg-grayscale", uvcSettings.videoGrayscale);
 
-      document.getElementById("uvc-toggle-speedlock").checked =
-        uvcSettings.speedLock;
-      document.getElementById("uvc-toggle-adskip").checked =
-        uvcSettings.adSkipperEnabled;
-      document.getElementById("uvc-toggle-autoscroll").checked =
-        uvcSettings.autoScrollEnabled;
-      document.getElementById("uvc-toggle-invert").checked =
-        uvcSettings.videoInvert;
-      document.getElementById("uvc-toggle-visible").checked =
-        uvcSettings.stayVisible;
+      $("vcx-toggle-speedlock").checked = uvcSettings.speedLock;
+      $("vcx-toggle-adskip").checked = uvcSettings.adSkipperEnabled;
+      $("vcx-toggle-autoscroll").checked = uvcSettings.autoScrollEnabled;
+      $("vcx-toggle-invert").checked = uvcSettings.videoInvert;
+      $("vcx-toggle-visible").checked = uvcSettings.stayVisible;
 
       updateRepeatUI();
       applyCollapseState();
@@ -737,7 +828,7 @@
   loadSettings();
 
   // ==========================================
-  // 5. VIDEO ENHANCEMENT & SCROLL ENGINES
+  // 7. VIDEO ENHANCEMENT & SCROLL ENGINES
   // ==========================================
   function getActiveVideo() {
     const videos = Array.from(document.querySelectorAll("video"));
@@ -950,7 +1041,7 @@
   }
 
   // ==========================================
-  // 6. CONTROL OPERATIONS (CLICK, VELOCITY CYCLE)
+  // 8. CONTROL OPERATIONS (CLICK, VELOCITY CYCLE)
   // ==========================================
   backBtn.addEventListener("click", () => {
     const vid = getActiveVideo();
@@ -977,22 +1068,15 @@
       vid.playbackRate = newSpeed;
 
       uvcSettings.lockedSpeed = newSpeed;
-      selectSegmentActive("uvc-seg-speed", newSpeed);
-      speedBtn.innerText = `${newSpeed}x`;
+      selectSegmentActive("vcx-seg-speed", newSpeed);
+      setText(speedBtn, `${newSpeed}x`);
       saveSettings();
     }
   });
 
-  collapseBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    uvcSettings.isCollapsed = !uvcSettings.isCollapsed;
-    applyCollapseState();
-    saveSettings();
-  });
-
   function updateRepeatUI() {
-    const toggle = document.getElementById("uvc-toggle-repeat");
-    if (toggle) toggle.checked = !!uvcSettings.repeatVideo;
+    const toggleEl = $("vcx-toggle-repeat");
+    if (toggleEl) toggleEl.checked = !!uvcSettings.repeatVideo;
   }
 
   function setRepeat(enabled) {
@@ -1004,27 +1088,48 @@
   }
 
   // ==========================================
-  // 7. DRAG, DROP, AND LOCK ACTION TRIGGERS
+  // 9. DRAG, DROP, AND LOCK ACTION TRIGGERS
   // ==========================================
   let isDragging = false;
+  let dragMoved = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
   let offsetX = 0;
   let offsetY = 0;
 
   chrome.storage.local.get(["uvc_position"], (result) => {
     if (result.uvc_position) {
-      timeBox.style.left = result.uvc_position.left;
-      timeBox.style.top = result.uvc_position.top;
+      bar.style.left = result.uvc_position.left;
+      bar.style.top = result.uvc_position.top;
+      requestAnimationFrame(clampBarIntoView);
     }
   });
 
-  timeBox.addEventListener("mousedown", (e) => {
-    if (settingsPanel.classList.contains("show")) return;
-    if (e.target.closest("button")) return;
-    if (e.target.closest(".uvc-settings-panel")) return;
+  // Collapse button is a click target normally, but doubles as a drag handle
+  // when the controller is collapsed into its round form.
+  collapseBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (dragMoved) return;
+    uvcSettings.isCollapsed = !uvcSettings.isCollapsed;
+    applyCollapseState();
+    saveSettings();
+  });
+
+  bar.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    if (panel.classList.contains("is-open")) return;
+
+    const onButton = e.target.closest("button");
+    const isCollapsedHandle =
+      onButton === collapseBtn && uvcSettings.isCollapsed;
+    if (onButton && !isCollapsedHandle) return;
 
     e.preventDefault();
     isDragging = true;
-    const rect = timeBox.getBoundingClientRect();
+    dragMoved = false;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    const rect = bar.getBoundingClientRect();
     offsetX = e.clientX - rect.left;
     offsetY = e.clientY - rect.top;
   });
@@ -1032,64 +1137,67 @@
   document.addEventListener("mousemove", (e) => {
     if (!isDragging) return;
 
+    if (
+      !dragMoved &&
+      Math.abs(e.clientX - dragStartX) < 4 &&
+      Math.abs(e.clientY - dragStartY) < 4
+    ) {
+      return;
+    }
+    dragMoved = true;
+
     const newLeft = Math.max(
       0,
-      Math.min(window.innerWidth - timeBox.offsetWidth, e.clientX - offsetX),
+      Math.min(window.innerWidth - bar.offsetWidth, e.clientX - offsetX),
     );
     const newTop = Math.max(
       0,
-      Math.min(window.innerHeight - timeBox.offsetHeight, e.clientY - offsetY),
+      Math.min(window.innerHeight - bar.offsetHeight, e.clientY - offsetY),
     );
 
-    timeBox.style.left = `${newLeft}px`;
-    timeBox.style.top = `${newTop}px`;
+    bar.style.left = `${newLeft}px`;
+    bar.style.top = `${newTop}px`;
   });
 
   document.addEventListener("mouseup", () => {
-    if (isDragging) {
-      isDragging = false;
+    if (!isDragging) return;
+    isDragging = false;
+    if (dragMoved) {
       chrome.storage.local.set({
-        uvc_position: { left: timeBox.style.left, top: timeBox.style.top },
+        uvc_position: { left: bar.style.left, top: bar.style.top },
       });
+      // Let the trailing click event see dragMoved before clearing it
+      setTimeout(() => {
+        dragMoved = false;
+      }, 0);
     }
   });
 
-  settingsPanel.addEventListener("mousedown", (e) => e.stopPropagation());
-  settingsPanel.addEventListener("mouseup", (e) => e.stopPropagation());
-  settingsPanel.addEventListener("click", (e) => e.stopPropagation());
-  settingsPanel.addEventListener("dblclick", (e) => e.stopPropagation());
-  settingsPanel.addEventListener("keydown", (e) => e.stopPropagation());
-  timeBox.addEventListener("click", (e) => e.stopPropagation());
-  timeBox.addEventListener("dblclick", (e) => e.stopPropagation());
+  // Keep clicks / keys inside our UI from reaching the host page
+  ["mousedown", "mouseup", "click", "dblclick", "keydown"].forEach((evt) => {
+    panel.addEventListener(evt, (e) => e.stopPropagation());
+  });
+  bar.addEventListener("click", (e) => e.stopPropagation());
+  bar.addEventListener("dblclick", (e) => e.stopPropagation());
 
   // ==========================================
-  // 8. SETTINGS PREFERENCE GROUP LISTENERS
+  // 10. SETTINGS PREFERENCE GROUP LISTENERS
   // ==========================================
   settingsBtn.addEventListener("click", () => {
-    const isOpen = settingsPanel.classList.toggle("show");
-    if (isOpen) {
-      timeBox.classList.add("settings-active");
-      const barRect = timeBox.getBoundingClientRect();
-      const panelHeight = 400;
-      const spaceBelow = window.innerHeight - barRect.bottom;
-      const spaceAbove = barRect.top;
-      if (spaceBelow >= panelHeight || spaceBelow >= spaceAbove) {
-        settingsPanel.style.top = `${barRect.bottom + 5}px`;
-      } else {
-        settingsPanel.style.top = `${barRect.top - panelHeight - 5}px`;
-      }
-      settingsPanel.style.left = `${Math.min(barRect.left, window.innerWidth - 248)}px`;
-      requestAnimationFrame(updateScrollHint);
+    if (panel.classList.contains("is-open")) {
+      closePanel();
     } else {
-      timeBox.classList.remove("settings-active");
+      openPanel();
     }
   });
 
+  closeBtn.addEventListener("click", closePanel);
+
   function setupSegmentListener(containerId, settingsKey, onChangeCallback) {
-    const container = document.getElementById(containerId);
+    const container = $(containerId);
     if (!container) return;
     container.addEventListener("click", (e) => {
-      const btn = e.target.closest(".uvc-segment-btn");
+      const btn = e.target.closest(".vcx-seg__btn");
       if (!btn) return;
       const raw = btn.getAttribute("data-val");
       const val = raw !== "" && !isNaN(raw) ? parseFloat(raw) : raw;
@@ -1100,79 +1208,65 @@
     });
   }
 
-  setupSegmentListener("uvc-seg-speed", "lockedSpeed", (val) => {
-    speedBtn.innerText = `${val}x`;
+  setupSegmentListener("vcx-seg-speed", "lockedSpeed", (val) => {
+    setText(speedBtn, `${val}x`);
     const vid = getActiveVideo();
     if (vid) vid.playbackRate = val;
   });
 
-  setupSegmentListener("uvc-seg-skip", "skipInterval");
-  setupSegmentListener("uvc-seg-timeformat", "timeFormat");
-  setupSegmentListener("uvc-seg-boost", "audioBoost");
+  setupSegmentListener("vcx-seg-skip", "skipInterval");
+  setupSegmentListener("vcx-seg-timeformat", "timeFormat");
+  setupSegmentListener("vcx-seg-boost", "audioBoost");
 
-  setupSegmentListener("uvc-seg-bright", "videoBrightness", () => {
+  setupSegmentListener("vcx-seg-bright", "videoBrightness", () => {
     const vid = getActiveVideo();
     if (vid) applyVideoFilters(vid);
   });
 
-  setupSegmentListener("uvc-seg-contrast", "videoContrast", () => {
+  setupSegmentListener("vcx-seg-contrast", "videoContrast", () => {
     const vid = getActiveVideo();
     if (vid) applyVideoFilters(vid);
   });
 
-  setupSegmentListener("uvc-seg-grayscale", "videoGrayscale", () => {
+  setupSegmentListener("vcx-seg-grayscale", "videoGrayscale", () => {
     const vid = getActiveVideo();
     if (vid) applyVideoFilters(vid);
   });
 
-  document
-    .getElementById("uvc-toggle-speedlock")
-    .addEventListener("change", (e) => {
-      uvcSettings.speedLock = e.target.checked;
-      saveSettings();
-    });
+  $("vcx-toggle-speedlock").addEventListener("change", (e) => {
+    uvcSettings.speedLock = e.target.checked;
+    saveSettings();
+  });
 
-  document
-    .getElementById("uvc-toggle-repeat")
-    .addEventListener("change", (e) => {
-      setRepeat(e.target.checked);
-    });
+  $("vcx-toggle-repeat").addEventListener("change", (e) => {
+    setRepeat(e.target.checked);
+  });
 
-  document
-    .getElementById("uvc-btn-pip-trigger")
-    .addEventListener("click", () => {
-      togglePiP();
-    });
+  $("vcx-btn-pip").addEventListener("click", () => {
+    togglePiP();
+  });
 
-  document
-    .getElementById("uvc-toggle-adskip")
-    .addEventListener("change", (e) => {
-      uvcSettings.adSkipperEnabled = e.target.checked;
-      saveSettings();
-    });
+  $("vcx-toggle-adskip").addEventListener("change", (e) => {
+    uvcSettings.adSkipperEnabled = e.target.checked;
+    saveSettings();
+  });
 
-  document
-    .getElementById("uvc-toggle-autoscroll")
-    .addEventListener("change", (e) => {
-      uvcSettings.autoScrollEnabled = e.target.checked;
-      saveSettings();
-    });
+  $("vcx-toggle-autoscroll").addEventListener("change", (e) => {
+    uvcSettings.autoScrollEnabled = e.target.checked;
+    saveSettings();
+  });
 
-  document
-    .getElementById("uvc-toggle-invert")
-    .addEventListener("change", (e) => {
-      uvcSettings.videoInvert = e.target.checked;
-      saveSettings();
-    });
+  $("vcx-toggle-invert").addEventListener("change", (e) => {
+    uvcSettings.videoInvert = e.target.checked;
+    saveSettings();
+  });
 
-  document
-    .getElementById("uvc-toggle-visible")
-    .addEventListener("change", (e) => {
-      uvcSettings.stayVisible = e.target.checked;
-      saveSettings();
-    });
+  $("vcx-toggle-visible").addEventListener("change", (e) => {
+    uvcSettings.stayVisible = e.target.checked;
+    saveSettings();
+  });
 
-  document.getElementById("uvc-btn-reset").addEventListener("click", () => {
+  $("vcx-btn-reset").addEventListener("click", () => {
     uvcSettings = { ...defaultSettings };
     const activeVideo = getActiveVideo();
     if (activeVideo) {
@@ -1187,7 +1281,7 @@
   });
 
   // ==========================================
-  // 9. RECURSIVE POLLING & LOOP END DETECTION
+  // 11. RECURSIVE POLLING & LOOP END DETECTION
   // ==========================================
   let hideTimeout = null;
   let lastTime = 0;
@@ -1203,9 +1297,10 @@
       }
 
       if (activeVideo) {
-        const current = formatTime(activeVideo.currentTime);
-        const total = formatTime(activeVideo.duration);
-        timeText.innerText = `${current} / ${total}`;
+        setTime(
+          formatTime(activeVideo.currentTime),
+          formatTime(activeVideo.duration),
+        );
 
         if (uvcSettings.autoScrollEnabled) {
           if (lastVideo !== activeVideo) {
@@ -1237,8 +1332,8 @@
         ) {
           const actualIndex = speeds.indexOf(activeVideo.playbackRate);
           speedIndex = actualIndex >= 0 ? actualIndex : 0;
-          speedBtn.innerText = `${activeVideo.playbackRate}x`;
-          selectSegmentActive("uvc-seg-speed", activeVideo.playbackRate);
+          setText(speedBtn, `${activeVideo.playbackRate}x`);
+          selectSegmentActive("vcx-seg-speed", activeVideo.playbackRate);
         }
 
         if (
@@ -1252,18 +1347,22 @@
         applyRepeat(activeVideo);
         applyAudioBoost(activeVideo, uvcSettings.audioBoost);
       } else {
-        timeText.innerText = "No active video";
+        setTimeIdle();
         lastTime = 0;
         lastVideo = null;
       }
 
-      timeBox.style.display = "flex";
+      if (bar.style.display !== "flex") {
+        bar.style.display = "flex";
+        requestAnimationFrame(clampBarIntoView);
+      }
     } else {
       lastTime = 0;
       lastVideo = null;
-      if (!hideTimeout && timeBox.style.display !== "none") {
+      if (!hideTimeout && bar.style.display !== "none") {
         hideTimeout = setTimeout(() => {
-          timeBox.style.display = "none";
+          bar.style.display = "none";
+          closePanel();
           hideTimeout = null;
         }, 1000);
       }
@@ -1271,14 +1370,15 @@
   }, 300);
 
   // ==========================================
-  // 10. KEYBOARD EVENT SCRUBBING
+  // 12. KEYBOARD EVENT SCRUBBING
   // ==========================================
   document.addEventListener("keydown", (event) => {
     const activeElement = document.activeElement;
     if (
-      activeElement.tagName === "INPUT" ||
-      activeElement.tagName === "TEXTAREA" ||
-      activeElement.isContentEditable
+      activeElement &&
+      (activeElement.tagName === "INPUT" ||
+        activeElement.tagName === "TEXTAREA" ||
+        activeElement.isContentEditable)
     )
       return;
 
@@ -1297,21 +1397,21 @@
   });
 
   // ==========================================
-  // 11. FEED AD DETECTION LOGIC (FIXED)
+  // 13. FEED AD DETECTION LOGIC
   // ==========================================
   setInterval(() => {
     if (!uvcSettings.adSkipperEnabled) return;
 
     const activeVideo = getActiveVideo();
-    // FIX: Completely ignore ad-skipping logic if no video is actively playing.
-    // This stops it from automatically scrolling past Facebook text/image posts.
+    // Ignore ad-skipping logic if no video is actively playing, so it
+    // doesn't scroll past Facebook text/image posts.
     if (!activeVideo) return;
 
     let isAdVisible = false;
     const vidRect = activeVideo.getBoundingClientRect();
 
-    // Helper: Prevent skipping a genuine video just because a sidebar/footer ad exists.
-    // Checks if the "Sponsored" label is spatially near the video player.
+    // Prevent skipping a genuine video just because a sidebar/footer ad
+    // exists: the "Sponsored" label must be spatially near the video.
     const isAdRelatedToVideo = (adRect) => {
       const verticallyClose =
         Math.abs(adRect.top - vidRect.top) < vidRect.height + 400;
