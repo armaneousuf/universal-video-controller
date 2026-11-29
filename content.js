@@ -599,6 +599,14 @@
             ["100", "100%"],
           ])}
           ${toggle("vcx-toggle-invert", "Invert colors")}
+          ${seg("vcx-seg-blur", "Blur strength", [
+            ["0", "0%"],
+            ["25", "25%"],
+            ["50", "50%"],
+            ["75", "75%"],
+            ["100", "100%"],
+          ])}
+          ${toggle("vcx-toggle-blur", "Blur video")}
           ${toggle("vcx-toggle-visible", "Always show controller")}`,
         )}
 
@@ -663,6 +671,8 @@
     videoContrast: 100,
     videoGrayscale: 0,
     videoInvert: false,
+    videoBlur: false,
+    videoBlurStrength: 0,
     repeatVideo: false,
     adSkipperEnabled: true,
     autoScrollEnabled: false,
@@ -813,11 +823,13 @@
       selectSegmentActive("vcx-seg-bright", uvcSettings.videoBrightness);
       selectSegmentActive("vcx-seg-contrast", uvcSettings.videoContrast);
       selectSegmentActive("vcx-seg-grayscale", uvcSettings.videoGrayscale);
+      selectSegmentActive("vcx-seg-blur", uvcSettings.videoBlurStrength);
 
       $("vcx-toggle-speedlock").checked = uvcSettings.speedLock;
       $("vcx-toggle-adskip").checked = uvcSettings.adSkipperEnabled;
       $("vcx-toggle-autoscroll").checked = uvcSettings.autoScrollEnabled;
       $("vcx-toggle-invert").checked = uvcSettings.videoInvert;
+      $("vcx-toggle-blur").checked = uvcSettings.videoBlur;
       $("vcx-toggle-visible").checked = uvcSettings.stayVisible;
 
       updateRepeatUI();
@@ -860,6 +872,7 @@
    contrast(${uvcSettings.videoContrast}%)
    invert(${uvcSettings.videoInvert ? 1 : 0})
    grayscale(${uvcSettings.videoGrayscale}%)
+   blur(${uvcSettings.videoBlur ? uvcSettings.videoBlurStrength / 5 : 0}px)
    `;
   }
 
@@ -1233,6 +1246,10 @@
     if (vid) applyVideoFilters(vid);
   });
 
+  setupSegmentListener("vcx-seg-blur", "videoBlurStrength", () => {
+    document.querySelectorAll("video").forEach(applyVideoFilters);
+  });
+
   $("vcx-toggle-speedlock").addEventListener("change", (e) => {
     uvcSettings.speedLock = e.target.checked;
     saveSettings();
@@ -1258,6 +1275,15 @@
 
   $("vcx-toggle-invert").addEventListener("change", (e) => {
     uvcSettings.videoInvert = e.target.checked;
+    saveSettings();
+  });
+
+  $("vcx-toggle-blur").addEventListener("change", (e) => {
+    uvcSettings.videoBlur = e.target.checked;
+    uvcSettings.videoBlurStrength = e.target.checked ? 100 : 0;
+    selectSegmentActive("vcx-seg-blur", uvcSettings.videoBlurStrength);
+    const videos = document.querySelectorAll("video");
+    videos.forEach(applyVideoFilters);
     saveSettings();
   });
 

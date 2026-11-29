@@ -40,6 +40,7 @@ handle when you want it out of the way.
 - **Brightness / contrast** — 50% to 200%.
 - **Grayscale** — 0% to 100%.
 - **Invert colors** — instant dark-mode-ish viewing.
+- **Blur video** — switch blur on or off and set its strength from 0% to 100%.
 
 All filters are non-destructive CSS on the video element and reset instantly.
 
@@ -112,6 +113,8 @@ pulsing chevron along the bottom edge indicates that more settings are available
 |               | Contrast                 | 50% – 200%                        |
 |               | Grayscale                | 0% – 100%                         |
 |               | Invert colors            | on / off                          |
+|               | Blur strength            | 0% – 100%                         |
+|               | Blur video               | on / off                          |
 |               | Always show controller   | on / off                          |
 | Bottom        | Reset to defaults        | restores everything               |
 
